@@ -9,8 +9,8 @@ on:
       os:
         description: "OS profile of the images"
         type: choice
-        options: ["27", "26", "17"]
-        default: "27"
+        options: ["macos-27", "27", "26", "17"]
+        default: "macos-27"
 
 permissions:
   contents: read
