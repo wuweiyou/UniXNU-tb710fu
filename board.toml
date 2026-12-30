@@ -50,6 +50,9 @@ archives = [
 [kernel.prelink]
 tool = "scripts/prelink-tb710fu-kernel.py"
 
+[package]
+unixnu = "../UniXNU"
+
 [package.defconfig]
 "macos-27.3-26C5035r" = "tb710fu_macos_defconfig"
 
