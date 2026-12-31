@@ -66,7 +66,7 @@ jobs:
           pb = payload.read_bytes()
           g = geometry(pb)
           print('FAT geometry', json.dumps(g, indent=2))
-          assert g['kind'] == 'FAT32' and g['mountable'] and g['bytes'] % 4096 == 0, g
+          assert g['kind'] == 'FAT32' and g['mountable'] and g['total_sectors'] * g['bytes_per_sector'] % 4096 == 0, g
           assert len(pb) == 86 * 1024 * 1024
           listing = run('mdir', '-b', '-s', '-i', payload, '::/')
           (OUT / 'fat_listing.txt').write_text(listing)
