@@ -61,7 +61,7 @@ jobs:
           payload = OUT / 'payload.img'
           payload.unlink(missing_ok=True)
           run('mformat', '-C', '-F', '-T', str(86 * 2048), '-v', 'UNIXNU', '-N', '53484e47', '-i', payload, '::')
-          for entry in sorted((R / 'payload' / 'EFI').iterdir()):
+          for entry in sorted((R / 'payload').iterdir()):
               run('mcopy', '-i', payload, '-s', '-Q', '-m', entry, '::/')
           pb = payload.read_bytes()
           g = geometry(pb)
@@ -71,6 +71,8 @@ jobs:
           listing = run('mdir', '-b', '-s', '-i', payload, '::/')
           (OUT / 'fat_listing.txt').write_text(listing)
           print('mdir listing:\n', listing)
+          assert '::/EFI/UniXNU/unixnu.toml' in listing.splitlines(), listing
+          assert '::/EFI/UniXNU/Payloads/kernel.macho' in listing.splitlines(), listing
 
           man = json.loads(Path('input/input_manifest.json').read_text())
           readback_hashes = {}
@@ -160,7 +162,7 @@ jobs:
           set -euo pipefail
           mkdir -p out/stagepack
           cp work/out/payload.img.gz work/out/boot_a_optionA.full96m.img.gz work/out/boot_a_rs0_carrier.full96m.img.gz out/stagepack/
-          cp work/out/boot_a_optionA.img work/out/pack-report.json work/out/fat_listing.txt out/stagepack/
+          cp work/out/pack-report.json work/out/fat_listing.txt out/stagepack/
           cd out/stagepack
           sha256sum * > SHA256SUMS
           git init -q
