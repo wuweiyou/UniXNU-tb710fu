@@ -1,0 +1,45 @@
+{
+  "boot_a_ramdisk_optionA": [
+    "fd35381c259a772afd338eefd3e775b5600f4bf3959a0f01eceb98e5d917a0c9",
+    "fd35381c259a772afd338eefd3e775b5600f4bf3959a0f01eceb98e5d917a0c9",
+    100663296,
+    1254746,
+    90177536
+  ],
+  "boot_a_rs0_optionB_carrier": [
+    "a408b46fea5054947d637a7fe01db1c15feba1ac1c16adfa3573c7d979b3d3cc",
+    "a408b46fea5054947d637a7fe01db1c15feba1ac1c16adfa3573c7d979b3d3cc",
+    100663296,
+    1254746,
+    0
+  ],
+  "payload_sha256": "cf274d9ff66116655bfa1bb847faf267b43555cf1f3f0b4972221cfbb61055da",
+  "payload_bytes": 90177536,
+  "fat_geometry": {
+    "bytes_per_sector": 512,
+    "sectors_per_cluster": 2,
+    "reserved": 32,
+    "fats": 2,
+    "root_entries": 0,
+    "total_sectors": 176128,
+    "fat_size": 683,
+    "root_dir_sectors": 0,
+    "data_sectors": 174730,
+    "clusters": 87365,
+    "kind": "FAT32",
+    "root_cluster": 2,
+    "label": "FAT32",
+    "mountable": true,
+    "reason": "FAT32 with 87365 clusters >= 65525 floor",
+    "cluster_bytes": 1024
+  },
+  "readback_hashes": {
+    "EFI/UniXNU/Payloads/kernel.macho": "601c369e41465492799f923fdc1a67d60da870fe6bca1dd10ba5f175257a6fff",
+    "EFI/UniXNU/Payloads/kernel.macho.adt": "ea13ecb752dc6b526185587e3ea3b578ac53d5e4543ccb5f5d16a41e0840da57",
+    "EFI/UniXNU/Payloads/kernel.macho.gpuaddon": "6e20591999e1642b65b32dadacdfb9628a3fc1e4d45808d3bb46d9c7c35d2b04",
+    "EFI/UniXNU/Payloads/kernel.macho.trustcache": "da96cb590f3044ef2e56b8017d20e8758b7d59e012666ebe89401a5bb00f4a2c",
+    "EFI/UniXNU/Payloads/kernel.macho.vroot": "49da45a7bbc6360f50bb3efabae7dc0842513b701bbb1d297cd3bd333923cb68",
+    "EFI/UniXNU/Payloads/scratch-data.img": "ad4d5500102d5d721a89144ae5047d015c7a1050682804d1bfe650f802d7a91f",
+    "EFI/UniXNU/unixnu.toml": "557dcc21ced71d56501f253ab2484802b74d1c09a4b8c6944c578fe66a1df666"
+  }
+}

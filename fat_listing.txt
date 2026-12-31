@@ -1,0 +1,10 @@
+::/EFI/
+::/EFI/UniXNU/
+::/EFI/UniXNU/unixnu.toml
+::/EFI/UniXNU/Payloads/
+::/EFI/UniXNU/Payloads/kernel.macho.trustcache
+::/EFI/UniXNU/Payloads/scratch-data.img
+::/EFI/UniXNU/Payloads/kernel.macho.vroot
+::/EFI/UniXNU/Payloads/kernel.macho
+::/EFI/UniXNU/Payloads/kernel.macho.adt
+::/EFI/UniXNU/Payloads/kernel.macho.gpuaddon
