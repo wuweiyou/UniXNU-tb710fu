@@ -1,0 +1,172 @@
+name: TB710FU pack boot payload (ubuntu)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout staging input
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: staging/payload-input
+          path: input
+          persist-credentials: false
+      - name: Install mtools and reassemble inputs
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mtools openssl gzip
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          root = pathlib.Path('input')
+          man = json.loads((root / 'input_manifest.json').read_text())
+          out = pathlib.Path('rebuilt')
+          for logical, info in man.items():
+              data = b''.join((root / p).read_bytes() for p in info['parts'])
+              assert len(data) == info['bytes'], (logical, len(data), info['bytes'])
+              assert hashlib.sha256(data).hexdigest() == info['sha256'], logical
+              dst = out / logical
+              dst.parent.mkdir(parents=True, exist_ok=True)
+              dst.write_bytes(data)
+              print('OK', logical, info['bytes'], info['sha256'][:16])
+          PY
+      - name: Build FAT payload and boot carriers with AVB
+        run: |
+          set -euo pipefail
+          export MTOOLS_SKIP_CHECK=1 TZ=UTC
+          mkdir -p work/out
+          cp rebuilt/payload.img work/out/ 2>/dev/null || true
+          python3 - <<'PY'
+          import gzip, hashlib, json, os, re, struct, subprocess, sys, zlib
+          from pathlib import Path
+          sys.path.insert(0, str(Path('rebuilt').resolve()))
+          from check_payload_fat import geometry
+
+          R = Path('rebuilt').resolve()
+          W = Path('work').resolve()
+          OUT = W / 'out'
+          PART = 96 * 1024 * 1024
+
+          def run(*cmd, **kw):
+              print('+', ' '.join(str(c) for c in cmd), flush=True)
+              return subprocess.check_output([str(c) for c in cmd], text=True, **kw)
+
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+
+          # 1. FAT volume (86 MiB, exact UniXNU payload.py recipe)
+          payload = OUT / 'payload.img'
+          payload.unlink(missing_ok=True)
+          run('mformat', '-C', '-F', '-T', str(86 * 2048), '-v', 'UNIXNU', '-N', '53484e47', '-i', payload, '::')
+          for entry in sorted((R / 'payload' / 'EFI').iterdir()):
+              run('mcopy', '-i', payload, '-s', '-Q', '-m', entry, '::/')
+          pb = payload.read_bytes()
+          g = geometry(pb)
+          print('FAT geometry', json.dumps(g, indent=2))
+          assert g['kind'] == 'FAT32' and g['mountable'] and g['bytes'] % 4096 == 0, g
+          assert len(pb) == 86 * 1024 * 1024
+          listing = run('mdir', '-b', '-s', '-i', payload, '::/')
+          (OUT / 'fat_listing.txt').write_text(listing)
+          print('mdir listing:\n', listing)
+
+          man = json.loads(Path('input/input_manifest.json').read_text())
+          readback_hashes = {}
+          for logical in sorted(k for k in man if k.startswith('payload/EFI/UniXNU/')):
+              rel = logical[len('payload/'):]  # EFI/UniXNU/...
+              got = subprocess.check_output(['mtype', '-i', str(payload), '::/' + rel], env=dict(os.environ, MTOOLS_SKIP_CHECK='1'))
+              want_sha = man[logical]['sha256']
+              assert sha(got) == want_sha, (rel, sha(got), want_sha)
+              readback_hashes[rel] = sha(got)
+              print('FAT readback OK', rel, len(got), sha(got)[:16])
+
+          # 2. BootShim + FD + DTB kernel segment
+          shim = (R / 'BootShim.bin').read_bytes()
+          fd = (R / 'SILICIUM_UEFI.fd').read_bytes()
+          dtb = (R / 'stock_first_fdt.dtb').read_bytes()
+          assert len(shim) == 192 and shim[56:60] == b'ARM\x64'
+          assert struct.unpack_from('<QQ', shim, 8) == (0xA7100000, 192 + 0x300000)
+          assert len(fd) == 0x300000 and sha(fd) == '501fac4a543268c0fbd1a8a09d88b04f1ab9100657332ad143c1300746bc10dc'
+          assert dtb[:4] == b'\xd0\x0d\xfe\xed' and struct.unpack_from('>I', dtb, 4)[0] == len(dtb)
+          combined = shim + fd
+          gz = gzip.compress(combined, compresslevel=9, mtime=0)
+          kernel_seg = gz + dtb
+          dec = zlib.decompressobj(16 + zlib.MAX_WBITS)
+          assert dec.decompress(kernel_seg) == combined and dec.eof and dec.unused_data == dtb
+
+          info_txt = (R / 'stock_boot_a_info.txt').read_text()
+          salt = re.search(r'Salt:\s+([0-9a-f]+)', info_txt).group(1)
+          rollback = re.search(r'Rollback Index:\s+(\d+)', info_txt).group(1)
+          props = list(dict.fromkeys(re.findall(r"Prop: (\S+) -> '([^']*)'", info_txt)))
+          key = str(R / 'testkey_rsa4096.pem')
+          avbtool = str(R / 'avbtool.py')
+
+          def build_boot(name, ramdisk_bytes):
+              hdr = bytearray((R / 'stock_boot_a_head.bin').read_bytes())
+              assert len(hdr) == 4096 and hdr[:8] == b'ANDROID!'
+              assert struct.unpack_from('<I', hdr, 40)[0] == 4
+              assert struct.unpack_from('<I', hdr, 1580)[0] == 0
+              struct.pack_into('<I', hdr, 8, len(kernel_seg))
+              struct.pack_into('<I', hdr, 12, len(ramdisk_bytes))
+              img = bytes(hdr) + kernel_seg
+              img += bytes((-len(img)) % 4096)
+              img += ramdisk_bytes
+              img += bytes((-len(img)) % 4096)
+              assert len(img) < PART - 65536, (name, len(img))
+              p = OUT / name
+              p.write_bytes(img)
+              run(sys.executable, avbtool, 'add_hash_footer', '--image', str(p),
+                  '--partition_size', str(PART), '--partition_name', 'boot',
+                  '--salt', salt, '--algorithm', 'SHA256_RSA4096', '--key', key,
+                  '--rollback_index', rollback, *[x for kv in props for x in ('--prop', f'{kv[0]}:{kv[1]}')])
+              vout = run(sys.executable, avbtool, 'verify_image', '--image', str(p), '--key', key, stderr=subprocess.STDOUT)
+              info = run(sys.executable, avbtool, 'info_image', '--image', str(p))
+              assert 'Public key (sha1):        2597c218aae470a130f61162feaae70afd97f011' in info, info
+              assert salt in info and rollback in info, info
+              # unpack verification on signed image (before tail padding)
+              signed = p.read_bytes()
+              ks, rs = struct.unpack_from('<II', signed, 8)
+              assert signed[4096:4096+len(kernel_seg)] == kernel_seg
+              if rs:
+                  assert signed[4096 + (-(-ks//4096))*4096:][:rs] == ramdisk_bytes
+              # full-partition padded variant and avbtool verify
+              fullp = OUT / (name.replace('.img', '.full96m.img'))
+              fullp.write_bytes(signed + bytes(PART - len(signed)))
+              vfull = run(sys.executable, avbtool, 'verify_image', '--image', str(fullp), '--key', key, stderr=subprocess.STDOUT)
+              print('verify_image unpadded/full OK', name)
+              return sha(signed), sha(fullp.read_bytes()), len(signed), len(kernel_seg), rs
+
+          summary = {}
+          summary['boot_a_ramdisk_optionA'] = build_boot('boot_a_optionA.img', pb)
+          summary['boot_a_rs0_optionB_carrier'] = build_boot('boot_a_rs0_carrier.img', b'')
+          summary['payload_sha256'] = sha(pb)
+          summary['payload_bytes'] = len(pb)
+          summary['fat_geometry'] = g
+          summary['readback_hashes'] = readback_hashes
+          (OUT / 'pack-report.json').write_text(json.dumps(summary, indent=2) + '\n')
+          print(json.dumps(summary, indent=2))
+          PY
+          # Compress large images for compact git blob transfer
+          gzip -n -9 -k work/out/payload.img
+          gzip -n -9 -k work/out/boot_a_optionA.full96m.img
+          gzip -n -9 -k work/out/boot_a_rs0_carrier.full96m.img
+          ls -lh work/out
+      - name: Push staging/bootpack branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p out/stagepack
+          cp work/out/payload.img.gz work/out/boot_a_optionA.full96m.img.gz work/out/boot_a_rs0_carrier.full96m.img.gz out/stagepack/
+          cp work/out/boot_a_optionA.img work/out/pack-report.json work/out/fat_listing.txt out/stagepack/
+          cd out/stagepack
+          sha256sum * > SHA256SUMS
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b staging/bootpack
+          git add .
+          git commit -q -m "Pack payload FAT and verified Option A boot_a images"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" staging/bootpack:refs/heads/staging/bootpack
