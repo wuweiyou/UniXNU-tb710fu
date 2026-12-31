@@ -1,0 +1,68 @@
+name: TB710FU stage boot tools (ubuntu)
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install cross and boot tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-aarch64-linux-gnu clang llvm mtools device-tree-compiler curl zstd
+      - name: Compile BootShim and f2fs-shrink
+        run: |
+          set -euo pipefail
+          mkdir -p out/bootshim out/f2fs out/stagegit
+          curl -fsSL https://raw.githubusercontent.com/UniXNU/uefi-sheng/66421cb7bb5694843aec8de1ca3d1de4c20cca38/BootShim/BootShim.S -o out/BootShim.S
+          clang --target=aarch64-none-elf -c -DFD_BASE=0xA7100000 -DFD_SIZE=0x300000 -DREQUIRES_KERNEL_HEADER=1 out/BootShim.S -o out/shim.o
+          llvm-objcopy -O binary out/shim.o out/bootshim/BootShim.bin
+          curl -fsSL https://raw.githubusercontent.com/UniXNU/UniXNU/0c1bac3d51a3009dca1708b15a5198f4b43d057a/scripts/dual_sys/f2fs-shrink.c -o out/f2fs-shrink.c
+          aarch64-linux-gnu-gcc -static -O2 -Wall out/f2fs-shrink.c -o out/f2fs/f2fs-shrink
+          python3 - <<'PY'
+          import struct, json, hashlib
+          from pathlib import Path
+          shim = Path('out/bootshim/BootShim.bin').read_bytes()
+          assert len(shim) == 192, len(shim)
+          assert shim[56:60] == b'ARM\x64'
+          assert struct.unpack_from('<QQ', shim, 8) == (0xA7100000, 192 + 0x300000), struct.unpack_from('<QQ', shim, 8)
+          elf = Path('out/f2fs/f2fs-shrink').read_bytes()
+          assert elf[:4] == b'\x7fELF' and struct.unpack_from('<H', elf, 18)[0] == 183
+          out = Path('out/stagegit')
+          (out / 'bootshim').mkdir(exist_ok=True)
+          (out / 'f2fs').mkdir(exist_ok=True)
+          (out / 'bootshim' / 'BootShim.bin').write_bytes(shim)
+          (out / 'f2fs' / 'f2fs-shrink').write_bytes(elf)
+          manifest = {
+              'bootshim': {'bytes': len(shim), 'sha256': hashlib.sha256(shim).hexdigest()},
+              'f2fs_shrink': {'bytes': len(elf), 'sha256': hashlib.sha256(elf).hexdigest()},
+          }
+          (out / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+          print(json.dumps(manifest, indent=2))
+          PY
+      - name: Push staging/tools branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd out/stagegit
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b staging/tools
+          git add .
+          git commit -q -m "Stage BootShim.bin and static aarch64 f2fs-shrink"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" staging/tools:refs/heads/staging/tools
+          git rev-parse HEAD
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tb710fu-boot-tools-${{ github.run_id }}
+          path: |
+            out/stagegit/manifest.json
+            out/bootshim/BootShim.bin
+            out/f2fs/f2fs-shrink
+          retention-days: 3
