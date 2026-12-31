@@ -1,0 +1,28 @@
+Footer version:           1.0
+Image size:               100663296 bytes
+Original image size:      35450880 bytes
+VBMeta offset:            35450880
+VBMeta size:              2496 bytes
+--
+Minimum libavb version:   1.0
+Header Block:             256 bytes
+Authentication Block:     576 bytes
+Auxiliary Block:          1664 bytes
+Public key (sha1):        2597c218aae470a130f61162feaae70afd97f011
+Algorithm:                SHA256_RSA4096
+Rollback Index:           1736035200
+Flags:                    0
+Rollback Index Location:  0
+Release String:           'avbtool 1.3.0'
+Descriptors:
+    Hash descriptor:
+      Image Size:            35450880 bytes
+      Hash Algorithm:        sha256
+      Partition Name:        boot
+      Salt:                  c15f065a81209c0e792f64805565a0817fc468d5c065c5cab15d48711ef87476
+      Digest:                d9e7f6cda8b55b56d7199bd3d1bd659f77b8c7abfc9a9662fec7c002619aa763
+      Flags:                 0
+    Prop: com.android.build.boot.os_version -> '14'
+    Prop: com.android.build.boot.fingerprint -> 'Lenovo/TB710FU_PRC/TB710FU:15/AQ3A.250129.001/ZUXOS_1.5.04.414_260320_PRC:user/release-keys'
+    Prop: com.android.build.boot.security_patch -> '2025-01-05'
+    Prop: com.android.build.boot.security_patch -> '2025-01-05'
