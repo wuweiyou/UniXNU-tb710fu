@@ -1,0 +1,10 @@
+{
+  "bootshim": {
+    "bytes": 192,
+    "sha256": "f7ee5e091c70ece86710bcc99256974a66b41134b5b07d77ceea2cfa9f758d16"
+  },
+  "f2fs_shrink": {
+    "bytes": 780608,
+    "sha256": "7e156cc72f49b2da182d073599f0d3ea8092f640f83837fbfc16c77d685e466a"
+  }
+}
