@@ -117,27 +117,36 @@ jobs:
               img += ramdisk_bytes
               img += bytes((-len(img)) % 4096)
               assert len(img) < PART - 65536, (name, len(img))
-              p = OUT / name
-              p.write_bytes(img)
-              run(sys.executable, avbtool, 'add_hash_footer', '--image', str(p),
+              vdir = OUT / ('v_' + name)
+              vdir.mkdir(parents=True, exist_ok=True)
+              vp = vdir / 'boot.img'
+              vp.write_bytes(img)
+              run(sys.executable, avbtool, 'add_hash_footer', '--image', str(vp),
                   '--partition_size', str(PART), '--partition_name', 'boot',
                   '--salt', salt, '--algorithm', 'SHA256_RSA4096', '--key', key,
                   '--rollback_index', rollback, *[x for kv in props for x in ('--prop', f'{kv[0]}:{kv[1]}')])
-              vout = run(sys.executable, avbtool, 'verify_image', '--image', str(p), '--key', key, stderr=subprocess.STDOUT)
-              info = run(sys.executable, avbtool, 'info_image', '--image', str(p))
+              vout = run(sys.executable, avbtool, 'verify_image', '--image', str(vp), '--key', key, stderr=subprocess.STDOUT)
+              info = run(sys.executable, avbtool, 'info_image', '--image', str(vp))
               assert 'Public key (sha1):        2597c218aae470a130f61162feaae70afd97f011' in info, info
               assert salt in info and rollback in info, info
               # unpack verification on signed image (before tail padding)
-              signed = p.read_bytes()
+              signed = vp.read_bytes()
               ks, rs = struct.unpack_from('<II', signed, 8)
               assert signed[4096:4096+len(kernel_seg)] == kernel_seg
               if rs:
                   assert signed[4096 + (-(-ks//4096))*4096:][:rs] == ramdisk_bytes
+              # save unpadded canonical deliverable
+              p = OUT / name
+              p.write_bytes(signed)
               # full-partition padded variant and avbtool verify
-              fullp = OUT / (name.replace('.img', '.full96m.img'))
+              vfdir = OUT / ('vf_' + name)
+              vfdir.mkdir(parents=True, exist_ok=True)
+              fullp = vfdir / 'boot.img'
               fullp.write_bytes(signed + bytes(PART - len(signed)))
               vfull = run(sys.executable, avbtool, 'verify_image', '--image', str(fullp), '--key', key, stderr=subprocess.STDOUT)
-              print('verify_image unpadded/full OK', name)
+              full_out = OUT / name.replace('.img', '.full96m.img')
+              full_out.write_bytes(fullp.read_bytes())
+              print('verify_image unpadded/full OK', name, vout.strip().splitlines()[-1])
               return sha(signed), sha(fullp.read_bytes()), len(signed), len(kernel_seg), rs
 
           summary = {}
