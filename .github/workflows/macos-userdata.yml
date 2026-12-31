@@ -112,7 +112,7 @@ jobs:
               --output-dir "$fw/Video" --receipt "$out/iris-firmware-receipt.json"
             entries+=(EFI/UniXNU/firmware/Video "$fw/Video")
             xcrun --sdk macosx clang -arch arm64 -fobjc-arc -Wall -Wextra -Werror -Wno-deprecated-declarations \
-              -framework AVFoundation -framework Foundation -framework CoreFoundation -framework CoreMedia -framework VideoToolbox -framework CoreVideo \
+              -framework AVFoundation -framework Foundation -framework CoreFoundation -framework CoreMedia -framework VideoToolbox \
               scripts/tests/tb710fu_vt_decode_check.m -o "$out/tb710fu-vt-decode-check"
             codesign --force --sign - "$out/tb710fu-vt-decode-check"
           fi
@@ -187,7 +187,7 @@ jobs:
           python3 tools/ci_userdata.py seed \
             --data-gib "${DATA_GIB:-120}" \
             --data-user "${{ inputs.data_user }}" \
-            "${EXTRA_ARGS[@]}" \
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
             --volume-uuid "A7B710F0-8650-4D27-9A01-26C5035F0001" \
             --data-seed-max-bytes 0
       - name: Collect seed evidence
